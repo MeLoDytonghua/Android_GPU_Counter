@@ -88,8 +88,8 @@ py -3.12 android_gpu_counter.py capture --format json --console all --debug
 
 ## 兼容性与验证范围
 
-- **已实机验证**：OnePlus PHB110 / Adreno 740 / Android 16，非 Root。
-- **待实机验证**：其他 Adreno 型号（包括 6xx/8xx）、Mali、32 位设备及 `--root` 路径。驱动版本和系统权限会影响采集可用性。
+- **实机采集与 Snapdragon Profiler 同场景对照**已覆盖两个平台。Adreno 740v2 / A7xx / Android 16，非 Root，可采集 10/10 项指标。Adreno 830v2 / A8xx / Android 17，非 Root，可采集 9/10 项，受系统权限限制，`GPU Utilization` 为 `null`。逐项对照数据与偏差分析见[数据验证报告](docs/DATA_VALIDATION.md)。
+- **待实机验证**的范围包括 Adreno A6xx 全系列、其他 A7xx/A8xx 型号、Mali / Immortalis、32 位设备及 `--root` 路径。
 - GPU 休眠或 IFPC（帧间断电）可能导致部分硬件计数器重置。检测到重置且仍有可用读数时，区间标记为 `partial`，受影响的指标留空。全部不可用时，结果窗口为 `unavailable`。 [KGSL IFPC 实现说明](https://android.googlesource.com/kernel/msm/+/42127c5f1df6f885c1083a69379d1143f2ecc570)
 
 ## 重新编译采集器
