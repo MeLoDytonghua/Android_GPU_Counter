@@ -81,6 +81,13 @@ struct Product {
 // with A6xx selectors for 702/704.
 // https://gitlab.freedesktop.org/mesa/mesa/-/raw/main/src/freedreno/common/freedreno_devices.py
 // A630 使用 VBIF，其余型号按公开 KGSL GPU 表使用 GBIF。 / A630 uses VBIF; the other models use GBIF per the public KGSL tables.
+// 与 Snapdragon Profiler 对照采集时，Adreno 740v2（a7xx_gen2）在 bus_scale = 2 时吻合，
+// Adreno 830v2（A8xx，继承 a7xx_gen3）在 bus_scale = 4 时吻合。按 Mesa 子代划分，
+// a7xx_gen1/a7xx_gen2 取 2，a7xx_gen3（Adreno 750）及 A8xx 取 4。其余 A7xx/A8xx 型号的系数为推定值，待实机验证。
+// Side-by-side captures matched Snapdragon Profiler at bus_scale = 2 on Adreno 740v2 (a7xx_gen2)
+// and 4 on Adreno 830v2 (A8xx, which inherits a7xx_gen3). Following the Mesa sub-generation split,
+// a7xx_gen1/a7xx_gen2 use 2 and a7xx_gen3 (Adreno 750) and A8xx use 4. Values for all other
+// A7xx/A8xx models are inferred and await on-device verification.
 constexpr Product products[] = {
     {605, 6, 1, 2, 0, nullptr, true}, {608, 6, 1, 2, 0, nullptr, true},
     {610, 6, 1, 2, 0, nullptr, true}, {612, 6, 1, 2, 0, nullptr, true},
@@ -92,11 +99,11 @@ constexpr Product products[] = {
     {650, 6, 3, 2, 0}, {660, 6, 3, 2, 0}, {662, 6, 3, 2, 0x06060201},
     {663, 6, 3, 2, 0x06060300}, {680, 6, 4, 4, 0}, {690, 6, 8, 4, 0},
     {702, 6, 1, 4, 0x07002000, nullptr, true}, {704, 6, 1, 4, 0x07000400, nullptr, true},
-    {722, 7, 1, 4, 0x43020100}, {725, 7, 4, 4, 0x07030002},
-    {730, 7, 4, 4, 0x07030001}, {735, 7, 3, 4, 0x43030b00},
-    {740, 7, 6, 4, 0x43050a01}, {740, 7, 6, 4, 0x43050b00, "Adreno 740v3"},
-    {750, 7, 6, 4, 0x43051401}, {0, 7, 6, 4, 0x43050a00, "Adreno A32"},
-    {0, 7, 3, 4, 0x43030c00, "Adreno X1-45"}, {0, 7, 6, 4, 0x43050c01, "Adreno X1-85"},
+    {722, 7, 1, 2, 0x43020100}, {725, 7, 4, 2, 0x07030002},
+    {730, 7, 4, 2, 0x07030001}, {735, 7, 3, 2, 0x43030b00},
+    {740, 7, 6, 2, 0x43050a01}, {740, 7, 6, 2, 0x43050b00, "Adreno 740v3"},
+    {750, 7, 6, 4, 0x43051401}, {0, 7, 6, 2, 0x43050a00, "Adreno A32"},
+    {0, 7, 3, 2, 0x43030c00, "Adreno X1-45"}, {0, 7, 6, 2, 0x43050c01, "Adreno X1-85"},
     {810, 8, 1, 4, 0x44010000}, {829, 8, 4, 4, 0x44030a20},
     {830, 8, 6, 4, 0x44050001}, {830, 8, 6, 4, 0x44050000},
     {840, 8, 6, 4, 0x44050a31}, {0, 8, 6, 4, 0x44070031, "Adreno X2-85"},
@@ -151,10 +158,23 @@ ModelIdentity from_text(std::string text) {
     return {};
 }
 
-struct Selectors { unsigned active, stalls, texture_beats, texture_requests, shader, primitives, vertices; };
-// Mesa a{6,7,8}xx_perfcntrs.xml。 / Selector IDs from Mesa a{6,7,8}xx_perfcntrs.xml.
-constexpr Selectors selectors[] = {{6, 1, 4, 9, 0, 6, 26}, {6, 1, 4, 9, 0, 6, 25},
-                                  {3, 2, 26, 12, 1, 7, 73}};
+struct Selectors {
+    unsigned active, stalls, texture_beats, texture_requests, shader, primitives, vertices;
+    double texture_miss_scale;
+};
+// 事件选择器来自 Mesa a{6,7,8}xx_perfcntrs.xml。A6xx 的 texture_miss_scale 取自 Mesa fd_pps_a6xx.cc 的 0.5，待实机验证。
+// A7xx 采用 Mesa fd_pps_a7xx.cc 的 2.0，已在 Adreno 740v2 上与 Snapdragon Profiler 对照确认。
+// A8xx 取 1.0，已在 Adreno 830v2（Android 17，非 Root）上与 Snapdragon Profiler 对照确认，
+// 取代 Mesa fd_pps_a8xx.cc 从 A7xx 沿用的 2.0。
+// Selector IDs come from Mesa a{6,7,8}xx_perfcntrs.xml. A6xx uses texture_miss_scale 0.5 from Mesa fd_pps_a6xx.cc, pending device verification.
+// A7xx uses 2.0 from Mesa fd_pps_a7xx.cc, verified side by side with Snapdragon Profiler on Adreno 740v2.
+// A8xx uses 1.0, verified side by side with Snapdragon Profiler on Adreno 830v2 (Android 17, non-root),
+// replacing the 2.0 factor that Mesa fd_pps_a8xx.cc copied from A7xx.
+constexpr Selectors selectors[] = {
+    {6, 1, 4, 9, 0, 6, 26, 0.5},
+    {6, 1, 4, 9, 0, 6, 25, 2.0},
+    {3, 2, 26, 12, 1, 7, 73, 1.0},
+};
 
 class Kgsl final : public Backend {
 public:
@@ -275,6 +295,7 @@ public:
         const auto fragments = product_.generation == 6
             ? (quads_ ? scaled(d("HLSQ_QUADS"), 4) : d("HLSQ_PIXELS")) : d("SP_PIXELS");
         constexpr double mb_per_beat = 32.0 / (1024 * 1024);
+        const double texture_miss_scale = selectors[product_.generation - 6].texture_miss_scale;
         // 输出顺序与 metrics 一致。以下带宽与忙碌度是基于这些事件的采集器口径。
         // Output follows metrics order. The bandwidth and busy ratios below are the collector's interpretations of these events.
         result.values = {
@@ -294,13 +315,13 @@ public:
             // Use the all-channel event if it registered successfully, otherwise use the per-channel total.
             ratio(read_all_ ? d("GBIF_READ_BEAT_ALL_CHANNELS") : read_beats, dt, mb_per_beat),
             ratio(write_all_ ? d("GBIF_WRITE_BEAT_ALL_CHANNELS") : write_beats, dt, mb_per_beat),
-            // Texture L2 Miss = 纹理路径读 beats × 2 / 请求数 × 100，是未命中率的估算。
+            // Texture L2 Miss = 纹理路径读 beats × 代际系数 / 纹理读请求数 × 100。
             // Stalled on System Memory = UCHE 仲裁停顿周期 / 折算总线周期 × 100。
             // percent(..., true) 将这些估算百分比限制在 0–100。
-            // Texture L2 Miss = texture-path read beats × 2 / requests × 100, an estimate of the miss rate.
+            // Texture L2 Miss = texture-path read beats × generation scale / texture read requests × 100.
             // Stalled on System Memory = UCHE arbiter stall cycles / scaled bus cycles × 100.
             // percent(..., true) clamps these estimated percentages to 0–100.
-            percent(scaled(d("UCHE_VBIF_READ_BEATS_TP"), 2), d("UCHE_READ_REQUESTS_TP"), true),
+            percent(scaled(d("UCHE_VBIF_READ_BEATS_TP"), texture_miss_scale), d("UCHE_READ_REQUESTS_TP"), true),
             percent(stalls, bus_cycles, true),
             // Pre-Clipped Polygons、Vertices Shaded、Fragments Shaded 分别取 TSE 输入图元、
             // PC（可合计 BV_PC）顶点调用、HLSQ/SP 片元计数，再按窗口秒数换算为 K/s。
